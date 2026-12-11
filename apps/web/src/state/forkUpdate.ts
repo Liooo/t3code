@@ -1,6 +1,8 @@
 import type { ForkUpdateBridge, ForkUpdateState } from "@t3tools/contracts/forkUpdate";
 import { useSyncExternalStore } from "react";
 
+import { announceForkUpdateOutcome } from "../components/sidebar/forkUpdate.toast";
+
 declare global {
   interface Window {
     /** Installed by the fork's desktop preload; absent in the browser and in upstream builds. */
@@ -13,7 +15,12 @@ let stopListening: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 const emit = (state: ForkUpdateState) => {
+  const previous = snapshot;
   snapshot = state;
+  const bridge = window.forkUpdateBridge;
+  if (previous?._tag === "Running" && state._tag !== "Running" && bridge) {
+    announceForkUpdateOutcome(state, bridge);
+  }
   for (const listener of listeners) listener();
 };
 
