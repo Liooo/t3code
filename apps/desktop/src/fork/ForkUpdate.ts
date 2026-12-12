@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import * as Electron from "electron";
 
@@ -44,12 +44,9 @@ export class ForkUpdateCheckError extends Schema.TaggedError<ForkUpdateCheckErro
   }
 }
 
-const LatestRelease = Schema.Struct({
-  tag_name: Schema.String,
-  draft: Schema.Boolean,
-  prerelease: Schema.Boolean,
-});
-const decodeLatestRelease = Schema.decodeUnknownEffect(LatestRelease);
+// /releases/latest redirects to the newest stable release; api.github.com would share a
+// 60-per-hour unauthenticated limit with everything else on this IP.
+const STABLE_RELEASE_LOCATION = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/;
 
 const ForkConfig = Schema.fromJsonString(Schema.Struct({ repoPath: Schema.String }));
 const decodeForkConfig = Schema.decodeUnknownEffect(ForkConfig);
@@ -121,21 +118,18 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.tap((next) => electronWindow.sendAll(FORK_UPDATE_STATE_CHANNEL, next)));
 
   const fetchLatestTag = httpClient
-    .get(`https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest`, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "t3code-fork-updater" },
+    .get(`https://github.com/${UPSTREAM_REPO}/releases/latest`, {
+      headers: { "User-Agent": "t3code-fork-updater" },
     })
     .pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.json),
       Effect.timeout(CHECK_TIMEOUT),
-      Effect.flatMap(decodeLatestRelease),
-      // /releases/latest already skips drafts and prereleases; refuse one anyway so a stable-only guarantee holds.
-      Effect.filterOrFail(
-        (release) => !release.draft && !release.prerelease,
-        () => new Error("Latest release is not a stable release"),
-      ),
-      Effect.map((release) => release.tag_name),
       Effect.mapError((cause) => new ForkUpdateCheckError({ cause })),
+      Effect.flatMap((response) => {
+        const tag = STABLE_RELEASE_LOCATION.exec(response.headers["location"] ?? "")?.[1];
+        if (tag) return Effect.succeed(tag);
+        const cause = `expected a redirect to a release, got ${response.status}`;
+        return Effect.fail(new ForkUpdateCheckError({ cause }));
+      }),
     );
 
   const check = Effect.gen(function* () {
