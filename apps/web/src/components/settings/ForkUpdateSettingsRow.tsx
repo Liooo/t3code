@@ -20,14 +20,22 @@ export function ForkUpdateSettingsRow() {
   const currentVersion =
     state._tag === "Idle" || state._tag === "Available" ? state.currentVersion : null;
   const description = (() => {
-    if (idle?.checkError) return gt`Could not check upstream: ${{ error: idle.checkError }}`;
-    if (state._tag === "Available") return gt`Upstream ${{ tag: state.tag }} is available.`;
-    if (idle?.checkedAt) {
-      return gt`Up to date. Checked ${{ when: formatRelativeTimeLabel(idle.checkedAt, undefined, messages) }}.`;
+    switch (state._tag) {
+      case "Idle":
+        if (state.checkError) return gt`Could not check upstream: ${{ error: state.checkError }}`;
+        if (!state.checkedAt) return gt`Compares this build with the latest upstream release.`;
+        return gt`Up to date. Checked ${{ when: formatRelativeTimeLabel(state.checkedAt, undefined, messages) }}.`;
+      case "Available":
+        return gt`Upstream ${{ tag: state.tag }} is available.`;
+      case "Running":
+        return gt`Updating to ${{ tag: state.tag }}.`;
+      case "Conflicted":
+        return gt`Merging ${{ tag: state.tag }} stopped on conflicts.`;
+      case "Ready":
+        return gt`${{ tag: state.tag }} is built. Restart to apply it.`;
+      case "Failed":
+        return gt`Updating to ${{ tag: state.tag }} failed.`;
     }
-    return currentVersion === null
-      ? gt`An update is in progress.`
-      : gt`Compares this build with the latest upstream release.`;
   })();
 
   return (

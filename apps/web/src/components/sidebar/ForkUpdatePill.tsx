@@ -46,18 +46,41 @@ export function ForkUpdatePill() {
   return <ForkUpdateCapsule state={state} />;
 }
 
+// The sidebar footer leaves the label about 64px, so it stays one word; the tag is in the popover.
 function describe(state: ActiveForkUpdateState, gt: ReturnType<typeof useGT>) {
   switch (state._tag) {
     case "Available":
-      return { label: gt`Update to ${{ tag: state.tag }}`, icon: <DownloadIcon /> };
+      return {
+        label: gt`Update`,
+        description: gt`Update to ${{ tag: state.tag }}`,
+        icon: <DownloadIcon />,
+      };
     case "Running":
-      return { label: gt`Updating to ${{ tag: state.tag }}`, icon: <RefreshCwIcon /> };
+      return {
+        label: gt`Updating`,
+        description: gt`Updating to ${{ tag: state.tag }}`,
+        icon: <RefreshCwIcon />,
+      };
     case "Conflicted":
-      return { label: gt`Merge conflict`, icon: <TriangleAlertIcon />, tone: "warning" as const };
+      return {
+        label: gt`Conflict`,
+        description: gt`Merging ${{ tag: state.tag }} stopped on conflicts`,
+        icon: <TriangleAlertIcon />,
+        tone: "warning" as const,
+      };
     case "Ready":
-      return { label: gt`Restart to apply`, icon: <RotateCwIcon /> };
+      return {
+        label: gt`Restart`,
+        description: gt`Restart to apply ${{ tag: state.tag }}`,
+        icon: <RotateCwIcon />,
+      };
     case "Failed":
-      return { label: gt`Update failed`, icon: <CircleAlertIcon />, tone: "failed" as const };
+      return {
+        label: gt`Failed`,
+        description: gt`Updating to ${{ tag: state.tag }} failed`,
+        icon: <CircleAlertIcon />,
+        tone: "failed" as const,
+      };
   }
 }
 
@@ -79,7 +102,7 @@ function ForkUpdateCapsule({ state }: { readonly state: ActiveForkUpdateState })
             render={
               <button
                 type="button"
-                aria-label={view.label}
+                aria-label={view.description}
                 className="absolute inset-0 cursor-pointer rounded-full outline-hidden ring-ring hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset"
               />
             }
@@ -199,12 +222,12 @@ function ForkUpdateDetails({
           </div>
           <ul className="max-h-40 overflow-auto font-mono text-2xs text-muted-foreground">
             {state.files.map((file) => (
-              <li key={file} className="truncate">
+              <li key={file} className="break-all">
                 {file}
               </li>
             ))}
           </ul>
-          <div className="text-muted-foreground">
+          <div className="break-words text-muted-foreground">
             <T>
               Fix and commit in <Var>{state.repoPath}</Var>, then press Continue.
             </T>
