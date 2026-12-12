@@ -171,8 +171,11 @@ function runPipeline(tag: string, repo: string, logPath: string) {
     NodeFS.copyFileSync(NodePath.join(repo, ".env.example"), envFile);
   }
   const outputDir = NodePath.join(repo, "release/fork", tag);
+  // Upstream tags don't bump package.json, and HEAD is past the tag after a merge.
+  const version = tag.replace(/^v/, "");
   const build = ["scripts/build-desktop-artifact.ts", "--platform", "mac", "--target", "dir"];
-  if (!ok("node", [...build, "--arch", "arm64", "--output-dir", outputDir], buildEnv)) {
+  const target = ["--arch", "arm64", "--build-version", version, "--output-dir", outputDir];
+  if (!ok("node", [...build, ...target], buildEnv)) {
     throw new StepError("build", "build-desktop-artifact failed");
   }
   const appPath = findApp(outputDir);
