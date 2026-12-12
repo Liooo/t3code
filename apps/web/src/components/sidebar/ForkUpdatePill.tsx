@@ -40,8 +40,14 @@ type ActiveForkUpdateState = Exclude<ForkUpdateState, { _tag: "Unavailable" | "I
 /** The fork's update entry; everything it does not own falls through to upstream's pill. */
 export function ForkUpdatePill() {
   const state = useForkUpdateState();
-  if (!isElectron || state === null || state._tag === "Unavailable" || state._tag === "Idle") {
+  const bridge = window.forkUpdateBridge;
+  if (!isElectron || !bridge || state === null || state._tag === "Unavailable") {
     return <SidebarUpdatePill />;
+  }
+  if (state._tag === "Idle") {
+    const checkApp = () =>
+      bridge.check().then((next) => (next._tag === "Idle" ? next.checkError : null));
+    return <SidebarUpdatePill checkApp={checkApp} />;
   }
   return <ForkUpdateCapsule state={state} />;
 }

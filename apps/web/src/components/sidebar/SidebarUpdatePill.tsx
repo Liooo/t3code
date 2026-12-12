@@ -197,11 +197,20 @@ export async function installLocalUpdate(
   }
 }
 
-export function SidebarUpdatePill() {
-  return <SidebarUpdateControl />;
+/** `checkApp` stands in for the app check (resolving to an error, or null) where the desktop updater has no feed. */
+export function SidebarUpdatePill({
+  checkApp,
+}: {
+  readonly checkApp?: () => Promise<string | null>;
+}) {
+  return <SidebarUpdateControl checkApp={checkApp} />;
 }
 
-function SidebarUpdateControl() {
+function SidebarUpdateControl({
+  checkApp,
+}: {
+  readonly checkApp: (() => Promise<string | null>) | undefined;
+}) {
   const state = useDesktopUpdateState();
   const gt = useGT();
   const messages = useMessages();
@@ -264,7 +273,7 @@ function SidebarUpdateControl() {
   });
   const idleTooltip =
     !showUpdateDetails && !showCheckIcon
-      ? getDesktopUpdateIdleTooltip(state, updatesDenial, messages)
+      ? getDesktopUpdateIdleTooltip(checkApp ? null : state, updatesDenial, messages)
       : null;
   const tooltip = runsEverything
     ? everything.summary
@@ -281,7 +290,7 @@ function SidebarUpdateControl() {
       ? false
       : showUpdateDetails
         ? isDesktopUpdateButtonDisabled(state)
-        : !canCheckForUpdate(state);
+        : !checkApp && !canCheckForUpdate(state);
   const isInteractionDisabled = disabled || isActionPending || isRunningEverything;
   const showReleaseNotesPopover =
     !isRunningEverything && shouldUseSidebarUpdateReleaseNotesPopover(showUpdateDetails, state);
@@ -355,18 +364,25 @@ function SidebarUpdateControl() {
       setIsCheckAnimationLatched(true);
       setCheckAnimationKey((key) => key + 1);
     }
-    const appCheck = bridge
-      .checkForUpdate()
-      .then((result) => {
-        if (result.checked) return;
+    const appCheckError = checkApp
+      ? checkApp()
+      : bridge
+          .checkForUpdate()
+          .then((result) =>
+            result.checked
+              ? null
+              : (updatesDenial ??
+                result.state.message ??
+                gt`Automatic updates are not available in this build.`),
+          );
+    const appCheck = appCheckError
+      .then((description) => {
+        if (description === null) return;
         toastManager.add(
           stackedThreadToast({
             type: "error",
             title: gt`Could not check for updates`,
-            description:
-              updatesDenial ??
-              result.state.message ??
-              gt`Automatic updates are not available in this build.`,
+            description,
           }),
         );
       })
