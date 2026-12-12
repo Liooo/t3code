@@ -3,11 +3,11 @@
 // stdout carries only JSON protocol lines; every subprocess writes to release/fork/<tag>.log.
 // @effect-diagnostics nodeBuiltinImport:off - standalone script with no Effect runtime.
 
-import * as ChildProcess from "node:child_process";
-import * as Fs from "node:fs";
-import * as Os from "node:os";
-import * as Path from "node:path";
-import { fileURLToPath } from "node:url";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 
 type Step = "fetch" | "merge" | "install" | "build";
 
@@ -45,7 +45,10 @@ class StepError extends Error {
   }
 }
 
-const scriptRepoRoot = Path.resolve(Path.dirname(fileURLToPath(import.meta.url)), "../..");
+const scriptRepoRoot = NodePath.resolve(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+  "../..",
+);
 
 function parseFlags(argv: readonly string[]) {
   const flags = new Map<string, string>();
@@ -70,35 +73,36 @@ function requireFlag(flags: ReadonlyMap<string, string>, name: string) {
 
 // `ok` runs a command with all output appended to the log file; `read` captures git output.
 function makeRunner(cwd: string, logPath: string) {
-  Fs.mkdirSync(Path.dirname(logPath), { recursive: true });
-  const logFd = Fs.openSync(logPath, "a");
-  const ok = (command: string, args: readonly string[]) => {
-    Fs.writeSync(logFd, `\n$ ${command} ${args.join(" ")}\n`);
-    const result = ChildProcess.spawnSync(command, args, {
+  NodeFS.mkdirSync(NodePath.dirname(logPath), { recursive: true });
+  const logFd = NodeFS.openSync(logPath, "a");
+  const ok = (command: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env) => {
+    NodeFS.writeSync(logFd, `\n$ ${command} ${args.join(" ")}\n`);
+    const result = NodeChildProcess.spawnSync(command, args, {
       cwd,
+      env,
       stdio: ["ignore", logFd, logFd],
     });
     if (result.error) {
-      Fs.writeSync(logFd, `${result.error.message}\n`);
+      NodeFS.writeSync(logFd, `${result.error.message}\n`);
     }
     return result.status === 0;
   };
   const read = (args: readonly string[]) => {
-    const result = ChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
+    const result = NodeChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
     return { ok: result.status === 0, out: (result.stdout ?? "").trim() };
   };
   return { ok, read };
 }
 
 function findApp(dir: string, depth = 3): string | null {
-  if (depth < 0 || !Fs.existsSync(dir)) {
+  if (depth < 0 || !NodeFS.existsSync(dir)) {
     return null;
   }
-  for (const entry of Fs.readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) {
       continue;
     }
-    const full = Path.join(dir, entry.name);
+    const full = NodePath.join(dir, entry.name);
     if (entry.name.endsWith(".app")) {
       return full;
     }
@@ -153,15 +157,22 @@ function runPipeline(tag: string, repo: string, logPath: string) {
   if (!ok("vp", ["i"])) {
     throw new StepError("install", "vp i failed");
   }
+  // Upstream tracks Rust stable; a toolchain pinned by mise or rustup overrides would be too old.
+  if (
+    !ok("rustup", ["toolchain", "install", "stable", "--profile", "minimal", "--no-self-update"])
+  ) {
+    throw new StepError("install", "rustup toolchain install stable failed");
+  }
+  const buildEnv = { ...process.env, RUSTUP_TOOLCHAIN: "stable" };
 
   emit({ type: "step", step: "build" });
-  const envFile = Path.join(repo, ".env");
-  if (!Fs.existsSync(envFile)) {
-    Fs.copyFileSync(Path.join(repo, ".env.example"), envFile);
+  const envFile = NodePath.join(repo, ".env");
+  if (!NodeFS.existsSync(envFile)) {
+    NodeFS.copyFileSync(NodePath.join(repo, ".env.example"), envFile);
   }
-  const outputDir = Path.join(repo, "release/fork", tag);
+  const outputDir = NodePath.join(repo, "release/fork", tag);
   const build = ["scripts/build-desktop-artifact.ts", "--platform", "mac", "--target", "dir"];
-  if (!ok("node", [...build, "--arch", "arm64", "--output-dir", outputDir])) {
+  if (!ok("node", [...build, "--arch", "arm64", "--output-dir", outputDir], buildEnv)) {
     throw new StepError("build", "build-desktop-artifact failed");
   }
   const appPath = findApp(outputDir);
@@ -173,16 +184,16 @@ function runPipeline(tag: string, repo: string, logPath: string) {
     throw new StepError("build", "codesign failed");
   }
 
-  const home = process.env.T3CODE_HOME ?? Path.join(Os.homedir(), ".t3");
-  Fs.mkdirSync(home, { recursive: true });
-  Fs.writeFileSync(Path.join(home, "fork.json"), `${JSON.stringify({ repoPath: repo })}\n`);
+  const home = process.env.T3CODE_HOME ?? NodePath.join(NodeOS.homedir(), ".t3");
+  NodeFS.mkdirSync(home, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(home, "fork.json"), `${JSON.stringify({ repoPath: repo })}\n`);
   emit({ type: "ready", tag, appPath });
 }
 
 function run(flags: ReadonlyMap<string, string>) {
   const tag = requireFlag(flags, "tag");
-  const repo = Path.resolve(flags.get("repo") ?? process.cwd());
-  const logPath = Path.join(repo, "release/fork", `${tag}.log`);
+  const repo = NodePath.resolve(flags.get("repo") ?? process.cwd());
+  const logPath = NodePath.join(repo, "release/fork", `${tag}.log`);
   try {
     runPipeline(tag, repo, logPath);
     return 0;
@@ -199,8 +210,8 @@ function run(flags: ReadonlyMap<string, string>) {
 }
 
 function abort(flags: ReadonlyMap<string, string>) {
-  const repo = Path.resolve(flags.get("repo") ?? process.cwd());
-  const git = (args: string[]) => ChildProcess.spawnSync("git", args, { cwd: repo });
+  const repo = NodePath.resolve(flags.get("repo") ?? process.cwd());
+  const git = (args: string[]) => NodeChildProcess.spawnSync("git", args, { cwd: repo });
   if (git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status !== 0) {
     return 0;
   }
@@ -220,12 +231,12 @@ function isAlive(pid: number) {
 
 // Runs detached after the app quits: swap the bundle, keep the old one as the rollback.
 function install(flags: ReadonlyMap<string, string>) {
-  const app = Path.resolve(requireFlag(flags, "app"));
+  const app = NodePath.resolve(requireFlag(flags, "app"));
   const pid = Number(requireFlag(flags, "pid"));
   const target = flags.get("target") ?? "/Applications/T3 Code (Beta).app";
-  const repo = Path.resolve(flags.get("repo") ?? scriptRepoRoot);
-  const { ok } = makeRunner(repo, Path.join(repo, "release/fork/install.log"));
-  const previous = Path.join(repo, "release/fork/previous.app");
+  const repo = NodePath.resolve(flags.get("repo") ?? scriptRepoRoot);
+  const { ok } = makeRunner(repo, NodePath.join(repo, "release/fork/install.log"));
+  const previous = NodePath.join(repo, "release/fork/previous.app");
 
   const deadline = Date.now() + 60_000;
   while (isAlive(pid)) {
@@ -235,13 +246,13 @@ function install(flags: ReadonlyMap<string, string>) {
     sleep(250);
   }
 
-  Fs.rmSync(previous, { recursive: true, force: true });
-  const hadTarget = Fs.existsSync(target);
+  NodeFS.rmSync(previous, { recursive: true, force: true });
+  const hadTarget = NodeFS.existsSync(target);
   if (hadTarget && !ok("mv", [target, previous])) {
     return 1;
   }
   if (!ok("ditto", [app, target])) {
-    Fs.rmSync(target, { recursive: true, force: true });
+    NodeFS.rmSync(target, { recursive: true, force: true });
     if (hadTarget) {
       ok("mv", [previous, target]);
     }
