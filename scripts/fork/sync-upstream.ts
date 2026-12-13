@@ -261,6 +261,13 @@ function install(flags: ReadonlyMap<string, string>) {
     }
     return 1;
   }
+  // Each tag's build is ~550MB; the installed copy and previous.app are all a rollback needs.
+  const builds = NodePath.join(repo, "release/fork");
+  for (const entry of NodeFS.readdirSync(builds, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== "previous.app") {
+      NodeFS.rmSync(NodePath.join(builds, entry.name), { recursive: true, force: true });
+    }
+  }
   return ok("open", [target]) ? 0 : 1;
 }
 
