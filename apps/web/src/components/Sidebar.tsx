@@ -4034,6 +4034,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Active`}
                               visible={from !== null}
                               isDropTarget={dragTargetSection === "active"}
+                              header={
+                                activeThreads.length > 0
+                                  ? { count: activeThreads.length, sticky: dragState === null }
+                                  : undefined
+                              }
                             />,
                           );
                           break;
@@ -4062,6 +4067,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="working-header"
                               className="mt-auto"
                               label={gt({ context: "sidebar section" })`Working`}
+                              sticky={dragState === null}
                               count={workingThreads.length}
                               toggle={{
                                 expanded: workingShelfExpanded,
@@ -4077,6 +4083,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Snoozed`}
+                              sticky={dragState === null}
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
@@ -4094,6 +4101,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
+                              sticky={dragState === null}
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}

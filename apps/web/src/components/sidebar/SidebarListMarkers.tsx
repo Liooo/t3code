@@ -15,6 +15,7 @@ function SortableSidebarMarker(props: {
   className?: string;
   children?: ReactNode;
   revealOverflow?: boolean;
+  sectionHeader?: "active" | "working" | "snoozed" | "settled";
   "data-testid"?: string;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
@@ -33,6 +34,7 @@ function SortableSidebarMarker(props: {
       ref={setNodeRef}
       data-thread-selection-safe
       data-testid={props["data-testid"]}
+      data-sidebar-section-header={props.sectionHeader}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -75,12 +77,32 @@ export function SidebarSectionPlaceholder(props: {
   );
 }
 
+// Off while dragging: drop targeting reads the headers' rects in list flow, not where they stick.
+const STICKY_HEADER_CLASS_NAME = "sticky top-0 z-10 bg-sidebar";
+
 export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
   isDropTarget: boolean;
+  /** A section heading shown in place of the drag label while nothing is dragged. */
+  header?: { count: number; sticky: boolean } | undefined;
 }) {
+  if (!props.visible && props.header) {
+    return (
+      <SortableSidebarMarker
+        marker={props.marker}
+        sectionHeader="active"
+        data-testid={`sidebar-${props.marker}`}
+        className={cn("relative px-0.5 h-8", props.header.sticky && STICKY_HEADER_CLASS_NAME)}
+      >
+        <div className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-sidebar-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">{props.label}</span>
+          <span className="font-normal tabular-nums">{props.header.count}</span>
+        </div>
+      </SortableSidebarMarker>
+    );
+  }
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -118,6 +140,7 @@ export function SidebarSectionHeader(props: {
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
+  sticky: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf =
@@ -129,8 +152,13 @@ export function SidebarSectionHeader(props: {
   return (
     <SortableSidebarMarker
       marker={props.marker}
+      sectionHeader={shelf}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn(
+        "relative px-0.5 h-8",
+        props.sticky && STICKY_HEADER_CLASS_NAME,
+        props.className,
+      )}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={`shelf:${shelf}`}
