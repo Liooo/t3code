@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The install helper must be detached and outlive this app, which a scoped Effect child cannot.
+// oxlint-disable effecttsgo/node-builtin-import -- The install helper must be detached and outlive this app, which a scoped Effect child cannot.
 import * as NodeChildProcess from "node:child_process";
 
 import * as Effect from "effect/Effect";

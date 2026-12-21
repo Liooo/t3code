@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fork updater pipeline: merge an upstream release tag, install, build the desktop app.
 // stdout carries only JSON protocol lines; every subprocess writes to release/fork/<tag>.log.
-// @effect-diagnostics nodeBuiltinImport:off - standalone script with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/extends-native-error, effecttsgo/global-date -- standalone script with no Effect runtime.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

@@ -19,7 +19,7 @@ const emit = (state: ForkUpdateState) => {
   snapshot = state;
   const bridge = window.forkUpdateBridge;
   if (previous?._tag === "Running" && state._tag !== "Running" && bridge) {
-    announceForkUpdateOutcome(state, bridge);
+    void announceForkUpdateOutcome(state, bridge);
   }
   for (const listener of listeners) listener();
 };
