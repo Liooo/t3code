@@ -11,6 +11,10 @@ import {
   type ModelSelection,
 } from "@t3tools/contracts";
 import type { ForkUpdateState } from "@t3tools/contracts/forkUpdate";
+import {
+  findProjectByPath,
+  inferProjectTitleFromPath,
+} from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -20,13 +24,15 @@ import { useGT } from "gt-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { readLocalStorageValue, writeLocalStorageValue } from "../../hooks/useLocalStorage";
-import { newMessageId, newThreadId } from "../../lib/utils";
+import { newMessageId, newProjectId, newThreadId } from "../../lib/utils";
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { readProjects, readThreadShell } from "../../state/entities";
+import { readProjects, readThreadShell, waitForProject } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
+import { projectEnvironment } from "../../state/projects";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
@@ -79,7 +85,7 @@ function newThreadDefaults(environmentId: EnvironmentId, project: EnvironmentPro
 
 /**
  * Hands a stopped fork merge to an agent, always in the same thread of the fork's project. A
- * thread that was archived or deleted is replaced by a new one.
+ * missing project is added, and a thread that was archived or deleted is replaced by a new one.
  */
 export function useForkConflictFix(): (state: ConflictedState) => Promise<void> {
   const gt = useGT();
@@ -87,16 +93,43 @@ export function useForkConflictFix(): (state: ConflictedState) => Promise<void> 
   const environmentId = usePrimaryEnvironmentId();
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
-  return async (state) => {
-    const project = readProjects().find(
-      (candidate) =>
-        candidate.environmentId === environmentId &&
-        candidate.workspaceRoot === state.repoPath &&
-        !candidate.archivedAt,
-    );
-    if (environmentId === null || project === undefined) {
-      throw new Error(gt`Add ${{ repoPath: state.repoPath }} as a project first.`);
+  const createProject = useAtomCommand(projectEnvironment.create, { reportFailure: false });
+  const updateProject = useOrchestrationCommand(projectEnvironment.update, {
+    reportFailure: false,
+  });
+
+  const ensureProject = async (environment: EnvironmentId, repoPath: string) => {
+    const projects = readProjects().filter((project) => project.environmentId === environment);
+    const active = projects.filter((project) => !project.archivedAt);
+    const existing = findProjectByPath(active, repoPath);
+    if (existing) return existing;
+    const archived = findProjectByPath(projects, repoPath);
+    if (archived) {
+      const restored = await updateProject({
+        environmentId: environment,
+        input: { projectId: archived.id, archived: false },
+      });
+      if (restored._tag === "Failure") throw squashAtomCommandFailure(restored);
+      return archived;
     }
+    const projectId = newProjectId();
+    const created = await createProject({
+      environmentId: environment,
+      input: {
+        projectId,
+        title: inferProjectTitleFromPath(repoPath),
+        workspaceRoot: repoPath,
+        createWorkspaceRootIfMissing: false,
+        defaultModelSelection: null,
+      },
+    });
+    if (created._tag === "Failure") throw squashAtomCommandFailure(created);
+    return waitForProject({ environmentId: environment, projectId });
+  };
+
+  return async (state) => {
+    if (environmentId === null) throw new Error(gt`This computer's environment is not connected.`);
+    const project = await ensureProject(environmentId, state.repoPath);
     const open = (threadId: ThreadId) =>
       navigate({
         to: "/$environmentId/$threadId",
