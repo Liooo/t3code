@@ -29,8 +29,8 @@ import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { useForkConflictFix } from "./useForkConflictFix";
 
 const STEP_LABELS = {
-  fetch: msg("Fetch upstream tags"),
-  merge: msg("Merge the release"),
+  fetch: msg("Fetch upstream and your fork"),
+  merge: msg("Merge and push to your fork"),
   install: msg("Install dependencies"),
   build: msg("Build the app"),
 } satisfies Record<ForkUpdateStep, string>;
@@ -70,7 +70,7 @@ function describe(state: ActiveForkUpdateState, gt: ReturnType<typeof useGT>) {
     case "Conflicted":
       return {
         label: gt`Conflict`,
-        description: gt`Merging ${{ tag: state.tag }} stopped on conflicts`,
+        description: gt`Merging ${{ ref: state.mergeRef }} stopped on conflicts`,
         icon: <TriangleAlertIcon />,
         tone: "warning" as const,
       };
@@ -229,7 +229,7 @@ function ForkUpdateDetails({
         <>
           <div>
             <T>
-              Merging <Var>{state.tag}</Var> stopped on conflicts in:
+              Merging <Var>{state.mergeRef}</Var> stopped on conflicts in:
             </T>
           </div>
           <ul className="max-h-40 overflow-auto font-mono text-2xs text-muted-foreground">

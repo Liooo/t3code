@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Fork updater pipeline: merge an upstream release tag, install, build the desktop app.
+// Fork updater pipeline: take origin's fork branch, merge an upstream release tag, push the result
+// so other devices reuse it, install, build the desktop app.
 // stdout carries only JSON protocol lines; every subprocess writes to release/fork/<tag>.log.
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/extends-native-error, effecttsgo/global-date -- standalone script with no Effect runtime.
 
@@ -17,6 +18,9 @@ type Message =
       readonly type: "conflict";
       readonly tag: string;
       readonly repoPath: string;
+      /** What was being merged: the release tag, or `origin/fork`. */
+      readonly mergeRef: string;
+      readonly mergeCommit: string;
       readonly files: readonly string[];
     }
   | { readonly type: "ready"; readonly tag: string; readonly appPath: string }
@@ -29,11 +33,17 @@ type Message =
 
 const emit = (message: Message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
-class ConflictError extends Error {
+interface Conflict {
+  readonly mergeRef: string;
+  readonly mergeCommit: string;
   readonly files: readonly string[];
-  constructor(files: readonly string[]) {
+}
+
+class ConflictError extends Error {
+  readonly conflict: Conflict;
+  constructor(conflict: Conflict) {
     super("merge conflict");
-    this.files = files;
+    this.conflict = conflict;
   }
 }
 
@@ -44,6 +54,10 @@ class StepError extends Error {
     this.step = step;
   }
 }
+
+const FORK_BRANCH = "fork";
+const ORIGIN_FORK = `origin/${FORK_BRANCH}`;
+const PUSH_ATTEMPTS = 3;
 
 const scriptRepoRoot = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
@@ -114,11 +128,61 @@ function findApp(dir: string, depth = 3): string | null {
   return null;
 }
 
-function runPipeline(tag: string, repo: string, logPath: string) {
-  const { ok, read } = makeRunner(repo, logPath);
-  const unmergedFiles = () =>
-    read(["diff", "--name-only", "--diff-filter=U"]).out.split("\n").filter(Boolean);
-  const hasMergeHead = () => read(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok;
+function syncFork(tag: string, repo: string, { ok, read }: ReturnType<typeof makeRunner>) {
+  const isMerged = (ref: string, into = "HEAD") =>
+    read(["merge-base", "--is-ancestor", ref, into]).ok;
+  const readConflict = (): Conflict | null => {
+    const mergeCommit = read(["rev-parse", "-q", "--verify", "MERGE_HEAD^{commit}"]);
+    const files = read(["diff", "--name-only", "--diff-filter=U"]).out.split("\n").filter(Boolean);
+    if (!mergeCommit.ok || files.length === 0) {
+      return null;
+    }
+    const mergeMessage = NodePath.resolve(repo, read(["rev-parse", "--git-path", "MERGE_MSG"]).out);
+    const subject = NodeFS.existsSync(mergeMessage)
+      ? NodeFS.readFileSync(mergeMessage, "utf8")
+      : "";
+    const mergeRef = /^Merge (?:tag|remote-tracking branch) '([^']+)'/.exec(subject)?.[1] ?? tag;
+    return { mergeRef, mergeCommit: mergeCommit.out, files };
+  };
+  const requireCleanTree = () => {
+    if (read(["status", "--porcelain"]).out !== "") {
+      throw new StepError("merge", "Working tree has uncommitted changes");
+    }
+  };
+  const merge = (ref: string) => {
+    if (isMerged(ref)) {
+      return;
+    }
+    requireCleanTree();
+    if (ok("git", ["merge", "--no-edit", ref])) {
+      return;
+    }
+    const conflict = readConflict();
+    throw conflict
+      ? new ConflictError(conflict)
+      : new StepError("merge", `git merge ${ref} failed`);
+  };
+  const fetchOriginFork = () => {
+    // Exit 2 means origin has no such branch yet; anything else is a connection or auth failure.
+    const found = NodeChildProcess.spawnSync(
+      "git",
+      ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${FORK_BRANCH}`],
+      { cwd: repo, stdio: "ignore" },
+    ).status;
+    if (found === 2) {
+      return false;
+    }
+    const refspec = `+refs/heads/${FORK_BRANCH}:refs/remotes/${ORIGIN_FORK}`;
+    if (found !== 0 || !ok("git", ["fetch", "--no-tags", "origin", refspec])) {
+      throw new StepError("fetch", `Could not fetch ${ORIGIN_FORK}`);
+    }
+    return true;
+  };
+
+  const branch = read(["symbolic-ref", "--short", "HEAD"]).out;
+  if (branch !== FORK_BRANCH) {
+    throw new StepError("fetch", `Check out the ${FORK_BRANCH} branch in ${repo} first`);
+  }
 
   emit({ type: "step", step: "fetch" });
   if (!read(["remote"]).out.split("\n").includes("upstream")) {
@@ -130,28 +194,52 @@ function runPipeline(tag: string, repo: string, logPath: string) {
   if (!read(["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`]).ok) {
     throw new StepError("fetch", `Tag ${tag} not found after fetch`);
   }
+  let onOrigin = fetchOriginFork();
 
   emit({ type: "step", step: "merge" });
-  if (hasMergeHead()) {
-    const files = unmergedFiles();
-    if (files.length > 0) {
-      throw new ConflictError(files);
+  if (read(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok) {
+    const conflict = readConflict();
+    if (conflict) {
+      throw new ConflictError(conflict);
     }
     if (!ok("git", ["commit", "--no-edit"])) {
       throw new StepError("merge", "git commit --no-edit failed");
     }
-  } else if (!read(["merge-base", "--is-ancestor", tag, "HEAD"]).ok) {
-    if (read(["status", "--porcelain"]).out !== "") {
-      throw new StepError("merge", "Working tree has uncommitted changes");
-    }
-    if (!ok("git", ["merge", "--no-edit", tag])) {
-      const files = hasMergeHead() ? unmergedFiles() : [];
-      if (files.length > 0) {
-        throw new ConflictError(files);
+  }
+
+  for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt += 1) {
+    if (onOrigin && !isMerged(ORIGIN_FORK)) {
+      // With only merge commits of our own, another device already merged the same releases. Merging
+      // two resolutions of one conflict would conflict again, so take theirs; ours stays in the reflog.
+      const ownCommits = read(["rev-list", "--no-merges", "--count", `${ORIGIN_FORK}..HEAD`]);
+      if (ownCommits.ok && ownCommits.out === "0") {
+        requireCleanTree();
+        if (!ok("git", ["reset", "--keep", ORIGIN_FORK])) {
+          throw new StepError("merge", `Could not switch to ${ORIGIN_FORK}`);
+        }
+      } else {
+        merge(ORIGIN_FORK);
       }
-      throw new StepError("merge", `git merge ${tag} failed`);
+    }
+    merge(tag);
+    if (onOrigin && isMerged("HEAD", ORIGIN_FORK)) {
+      return;
+    }
+    if (ok("git", ["push", "origin", `HEAD:refs/heads/${FORK_BRANCH}`])) {
+      return;
+    }
+    onOrigin = fetchOriginFork();
+    if (!onOrigin || isMerged(ORIGIN_FORK)) {
+      break;
     }
   }
+  throw new StepError("merge", `Could not push to ${ORIGIN_FORK}`);
+}
+
+function runPipeline(tag: string, repo: string, logPath: string) {
+  const runner = makeRunner(repo, logPath);
+  const { ok } = runner;
+  syncFork(tag, repo, runner);
 
   emit({ type: "step", step: "install" });
   if (!ok("vp", ["i"])) {
@@ -202,7 +290,7 @@ function run(flags: ReadonlyMap<string, string>) {
     return 0;
   } catch (error) {
     if (error instanceof ConflictError) {
-      emit({ type: "conflict", tag, repoPath: repo, files: error.files });
+      emit({ type: "conflict", tag, repoPath: repo, ...error.conflict });
       return 2;
     }
     const step = error instanceof StepError ? error.step : "merge";

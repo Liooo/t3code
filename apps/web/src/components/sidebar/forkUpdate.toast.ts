@@ -13,7 +13,7 @@ export async function announceForkUpdateOutcome(
     case "Conflicted":
       toastManager.add({
         type: "warning",
-        title: m(msg`Merging ${{ tag: state.tag }} stopped on conflicts`),
+        title: m(msg`Merging ${{ ref: state.mergeRef }} stopped on conflicts`),
         description: m(msg("Choose Conflict in the sidebar to have an agent fix them.")),
       });
       return;

@@ -17,6 +17,8 @@ const ProtocolLine = Schema.Union([
     type: Schema.Literal("conflict"),
     tag: Schema.String,
     repoPath: Schema.String,
+    mergeRef: Schema.String,
+    mergeCommit: Schema.String,
     files: Schema.Array(Schema.String),
   }),
   Schema.Struct({ type: Schema.Literal("ready"), tag: Schema.String, appPath: Schema.String }),
@@ -137,6 +139,8 @@ function reduceProtocolLine(state: ForkUpdateState, line: ForkProtocolLine): For
         _tag: "Conflicted",
         tag: state.tag,
         repoPath: line.repoPath,
+        mergeRef: line.mergeRef,
+        mergeCommit: line.mergeCommit,
         files: line.files,
       };
     case "ready":

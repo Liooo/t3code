@@ -62,7 +62,14 @@ describe("reduceForkUpdateState", () => {
       [
         {
           type: "protocol",
-          line: { type: "conflict", tag: "v0.1.16", repoPath: "/r", files: ["a"] },
+          line: {
+            type: "conflict",
+            tag: "v0.1.16",
+            repoPath: "/r",
+            mergeRef: "origin/fork",
+            mergeCommit: "c1",
+            files: ["a"],
+          },
         },
       ],
       running,
@@ -71,6 +78,8 @@ describe("reduceForkUpdateState", () => {
       _tag: "Conflicted",
       tag: "v0.1.16",
       repoPath: "/r",
+      mergeRef: "origin/fork",
+      mergeCommit: "c1",
       files: ["a"],
     });
     expect(run([{ type: "process-exited", code: 2 }], conflicted)).toBe(conflicted);
@@ -105,9 +114,18 @@ describe("parseProtocolLine", () => {
   it("decodes the protocol lines and rejects anything else", () => {
     expect(
       Option.getOrNull(
-        parseProtocolLine('{"type":"conflict","tag":"v1","repoPath":"/r","files":["a","b"]}'),
+        parseProtocolLine(
+          '{"type":"conflict","tag":"v1","repoPath":"/r","mergeRef":"v1","mergeCommit":"c1","files":["a","b"]}',
+        ),
       ),
-    ).toEqual({ type: "conflict", tag: "v1", repoPath: "/r", files: ["a", "b"] });
+    ).toEqual({
+      type: "conflict",
+      tag: "v1",
+      repoPath: "/r",
+      mergeRef: "v1",
+      mergeCommit: "c1",
+      files: ["a", "b"],
+    });
     expect(Option.isNone(parseProtocolLine("added 3 packages"))).toBe(true);
     expect(Option.isNone(parseProtocolLine('{"type":"step","step":"deploy"}'))).toBe(true);
   });

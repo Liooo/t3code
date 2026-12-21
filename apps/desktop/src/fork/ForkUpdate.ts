@@ -206,17 +206,14 @@ export const make = Effect.gen(function* () {
   });
 
   /** Waits out a conflict. True once the merge is committed, false when the run is over or replaced. */
-  const awaitMerge = Effect.fn("desktop.forkUpdate.awaitMerge")(function* (
-    repoPath: string,
-    tag: string,
-  ) {
+  const awaitMerge = Effect.fn("desktop.forkUpdate.awaitMerge")(function* (repoPath: string) {
     const conflicted = yield* Ref.get(stateRef);
     if (conflicted._tag !== "Conflicted") return false;
     const env = yield* processEnvironment;
     while (true) {
       yield* Effect.sleep(MERGE_POLL_INTERVAL);
       if ((yield* Ref.get(stateRef)) !== conflicted) return false;
-      const merged = yield* isMerged({ repoPath, tag, env }).pipe(
+      const merged = yield* isMerged({ repoPath, commit: conflicted.mergeCommit, env }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.orElseSucceed(() => false),
       );
@@ -226,7 +223,7 @@ export const make = Effect.gen(function* () {
 
   const runPipelineFiber = Effect.fnUntraced(function* (repoPath: string, tag: string) {
     yield* runPipelineOnce(repoPath, tag);
-    while (yield* awaitMerge(repoPath, tag)) {
+    while (yield* awaitMerge(repoPath)) {
       yield* apply({ type: "run-started", tag });
       yield* runPipelineOnce(repoPath, tag);
     }

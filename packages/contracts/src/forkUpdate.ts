@@ -28,6 +28,9 @@ export const ForkUpdateState = Schema.Union([
   Schema.TaggedStruct("Conflicted", {
     tag: Schema.String,
     repoPath: Schema.String,
+    /** What was being merged: the release tag, or `origin/fork`. */
+    mergeRef: Schema.String,
+    mergeCommit: Schema.String,
     files: Schema.Array(Schema.String),
   }),
   Schema.TaggedStruct("Ready", { tag: Schema.String, appPath: Schema.String }),

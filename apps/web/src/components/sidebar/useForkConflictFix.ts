@@ -36,16 +36,18 @@ type ConflictedState = Extract<ForkUpdateState, { _tag: "Conflicted" }>;
 const FIX_THREAD_KEY = "t3code:fork-conflict-thread";
 const FixThread = Schema.NullOr(Schema.Struct({ threadId: ThreadId, tag: Schema.String }));
 
-function buildFixPrompt({ tag, repoPath, files }: ConflictedState): string {
+function buildFixPrompt({ tag, repoPath, mergeRef, files }: ConflictedState): string {
   return [
-    `Merging the upstream release \`${tag}\` into this fork stopped on conflicts. The merge is still in progress in \`${repoPath}\`.`,
+    mergeRef === tag
+      ? `Merging the upstream release \`${tag}\` into this fork stopped on conflicts. The merge is still in progress in \`${repoPath}\`.`
+      : `Merging \`${mergeRef}\`, this fork's work pushed from another device, stopped on conflicts while updating to the upstream release \`${tag}\`. The merge is still in progress in \`${repoPath}\`.`,
     "",
     "Conflicted files:",
     ...files.map((file) => `- \`${file}\``),
     "",
-    `1. Resolve every conflict and keep what both sides intend: the fork's own changes (\`git log --no-merges ${tag}..HEAD\`) and the upstream release.`,
-    "2. Run `vp i`, then `vp run check`, then the tests for the code you touched. Also fix fork code that the release broke without a Git conflict, such as an import that upstream removed.",
-    "3. When those pass, stage your changes and finish the merge with `git commit --no-edit`. Do this last: the app starts building as soon as the merge is committed.",
+    `1. Resolve every conflict and keep what both sides intend: the changes already in this checkout (\`git log --no-merges ${mergeRef}..HEAD\`) and \`${mergeRef}\`.`,
+    "2. Run `vp i`, then `vp run check`, then the tests for the code you touched. Also fix fork code that the merge broke without a Git conflict, such as an import that the other side removed.",
+    "3. When those pass, stage your changes and finish the merge with `git commit --no-edit`. Do this last: the app pushes the merge to `origin/fork` and starts building as soon as it is committed.",
     "",
     "Do not push, abort the merge, or build the app yourself. If a conflict needs a product decision, ask me before you commit. End with a short summary of what you kept from each side.",
   ].join("\n");
