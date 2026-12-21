@@ -60,6 +60,26 @@ export const runAbort = Effect.fn("desktop.forkUpdate.runAbortProcess")(function
   return (yield* handle.exitCode) === 0;
 }, Effect.scoped);
 
+/** True once the merge of `tag` is committed on the checked-out branch. */
+export const isMerged = Effect.fn("desktop.forkUpdate.isMergedProcess")(function* (input: {
+  readonly repoPath: string;
+  readonly tag: string;
+  readonly env: NodeJS.ProcessEnv;
+}) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const handle = yield* spawner.spawn(
+    ChildProcess.make("git", ["merge-base", "--is-ancestor", input.tag, "HEAD"], {
+      cwd: input.repoPath,
+      env: childEnvironment(input.env),
+      extendEnv: false,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }),
+  );
+  return (yield* handle.exitCode) === 0;
+}, Effect.scoped);
+
 /** Starts the `install` helper detached; it waits on `pid` and swaps the bundle after the app quits. Resolves to an error message, or null. */
 export function spawnInstallHelper(input: {
   readonly repoPath: string;

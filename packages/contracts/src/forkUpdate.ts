@@ -47,6 +47,5 @@ export interface ForkUpdateBridge {
   readonly check: () => Promise<ForkUpdateState>;
   readonly start: () => Promise<ForkUpdateState>;
   readonly abortMerge: () => Promise<ForkUpdateState>;
-  readonly openRepo: () => Promise<void>;
   readonly restart: () => Promise<void>;
 }

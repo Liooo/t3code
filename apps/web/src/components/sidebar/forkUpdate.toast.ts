@@ -14,13 +14,7 @@ export async function announceForkUpdateOutcome(
       toastManager.add({
         type: "warning",
         title: m(msg`Merging ${{ tag: state.tag }} stopped on conflicts`),
-        description: m(
-          msg`Fix and commit in ${{ repoPath: state.repoPath }}, then press Continue.`,
-        ),
-        actionProps: {
-          children: m(msg("Open repo")),
-          onClick: () => void bridge.openRepo(),
-        },
+        description: m(msg("Choose Conflict in the sidebar to have an agent fix them.")),
       });
       return;
     case "Ready": {

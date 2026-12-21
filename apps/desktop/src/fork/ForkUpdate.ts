@@ -11,7 +11,6 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
-import * as Electron from "electron";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -20,6 +19,7 @@ import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import { FORK_UPDATE_STATE_CHANNEL } from "./forkUpdateChannels.ts";
 import {
   bundlePathOfExecutable,
+  isMerged,
   runAbort,
   runPipeline,
   spawnInstallHelper,
@@ -34,6 +34,7 @@ import {
 const STARTUP_CHECK_DELAY = "30 seconds";
 const CHECK_INTERVAL = "6 hours";
 const CHECK_TIMEOUT = "15 seconds";
+const MERGE_POLL_INTERVAL = "5 seconds";
 
 export class ForkUpdateCheckError extends Schema.TaggedError<ForkUpdateCheckError>()(
   "ForkUpdateCheckError",
@@ -59,10 +60,9 @@ export class ForkUpdate extends Context.Service<
   {
     readonly state: Effect.Effect<ForkUpdateState>;
     readonly check: Effect.Effect<ForkUpdateState>;
-    /** Starts a run for the offered tag, and also serves Continue and Retry. */
+    /** Starts a run for the offered tag, and also serves Retry. */
     readonly start: Effect.Effect<ForkUpdateState>;
     readonly abortMerge: Effect.Effect<ForkUpdateState>;
-    readonly openRepo: Effect.Effect<void>;
     readonly restart: Effect.Effect<void>;
   }
 >()("@t3tools/desktop/fork/ForkUpdate") {}
@@ -154,7 +154,6 @@ export const make = Effect.gen(function* () {
     switch (state._tag) {
       case "Available":
       case "Failed":
-      case "Conflicted":
         return Option.some(state.tag);
       default:
         return Option.none();
@@ -178,7 +177,7 @@ export const make = Effect.gen(function* () {
     });
   });
 
-  const runPipelineFiber = Effect.fn("desktop.forkUpdate.runPipeline")(function* (
+  const runPipelineOnce = Effect.fn("desktop.forkUpdate.runPipeline")(function* (
     repoPath: string,
     tag: string,
   ) {
@@ -204,6 +203,33 @@ export const make = Effect.gen(function* () {
       return;
     }
     yield* apply({ type: "process-exited", code: result.success });
+  });
+
+  /** Waits out a conflict. True once the merge is committed, false when the run is over or replaced. */
+  const awaitMerge = Effect.fn("desktop.forkUpdate.awaitMerge")(function* (
+    repoPath: string,
+    tag: string,
+  ) {
+    const conflicted = yield* Ref.get(stateRef);
+    if (conflicted._tag !== "Conflicted") return false;
+    const env = yield* processEnvironment;
+    while (true) {
+      yield* Effect.sleep(MERGE_POLL_INTERVAL);
+      if ((yield* Ref.get(stateRef)) !== conflicted) return false;
+      const merged = yield* isMerged({ repoPath, tag, env }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.orElseSucceed(() => false),
+      );
+      if (merged) return true;
+    }
+  });
+
+  const runPipelineFiber = Effect.fnUntraced(function* (repoPath: string, tag: string) {
+    yield* runPipelineOnce(repoPath, tag);
+    while (yield* awaitMerge(repoPath, tag)) {
+      yield* apply({ type: "run-started", tag });
+      yield* runPipelineOnce(repoPath, tag);
+    }
   });
 
   const start = Effect.gen(function* () {
@@ -240,14 +266,6 @@ export const make = Effect.gen(function* () {
     }
     return yield* apply({ type: "merge-aborted" });
   }).pipe(Effect.withSpan("desktop.forkUpdate.abortMerge"));
-
-  const openRepo = Effect.gen(function* () {
-    const current = yield* Ref.get(stateRef);
-    const repo =
-      current._tag === "Conflicted" ? Option.some(current.repoPath) : yield* resolveRepoPath;
-    if (Option.isNone(repo)) return;
-    yield* Effect.promise(() => Electron.shell.openPath(repo.value));
-  });
 
   const restart = Effect.gen(function* () {
     const current = yield* Ref.get(stateRef);
@@ -291,7 +309,6 @@ export const make = Effect.gen(function* () {
     check,
     start,
     abortMerge,
-    openRepo,
     restart,
   });
 });

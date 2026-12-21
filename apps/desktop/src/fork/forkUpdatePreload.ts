@@ -20,7 +20,6 @@ export function exposeForkUpdateBridge(): void {
     check: () => ipcRenderer.invoke(Channels.FORK_UPDATE_CHECK_CHANNEL),
     start: () => ipcRenderer.invoke(Channels.FORK_UPDATE_START_CHANNEL),
     abortMerge: () => ipcRenderer.invoke(Channels.FORK_UPDATE_ABORT_MERGE_CHANNEL),
-    openRepo: () => ipcRenderer.invoke(Channels.FORK_UPDATE_OPEN_REPO_CHANNEL),
     restart: () => ipcRenderer.invoke(Channels.FORK_UPDATE_RESTART_CHANNEL),
   };
   contextBridge.exposeInMainWorld("forkUpdateBridge", bridge);

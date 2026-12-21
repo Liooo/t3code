@@ -57,7 +57,7 @@ describe("reduceForkUpdateState", () => {
     ).toEqual({ _tag: "Ready", tag: "v0.1.16", appPath: "/x/T3.app" });
   });
 
-  it("stops at a conflict, resumes on Continue, and returns to Available on abort", () => {
+  it("stops at a conflict, resumes once the merge is committed, and returns to Available on abort", () => {
     const conflicted = run(
       [
         {

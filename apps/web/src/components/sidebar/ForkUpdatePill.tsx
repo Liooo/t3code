@@ -26,6 +26,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SidebarMenuItem } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { useForkConflictFix } from "./useForkConflictFix";
 
 const STEP_LABELS = {
   fetch: msg("Fetch upstream tags"),
@@ -93,9 +94,10 @@ function ForkUpdateCapsule({ state }: { readonly state: ActiveForkUpdateState })
   const gt = useGT();
   const view = describe(state, gt);
   const bridge = window.forkUpdateBridge;
+  const [open, setOpen] = useState(false);
   return (
     <SidebarMenuItem className="@container/sidebar-update ml-auto flex min-w-8 flex-1">
-      <Popover>
+      <Popover open={open} onOpenChange={setOpen}>
         <div
           className={cn(
             "relative ml-auto flex h-8 w-8 shrink-0 items-center justify-end rounded-full bg-sidebar-control-surface text-sidebar-foreground transition-[width] duration-200 ease-out motion-reduce:transition-none @min-[5rem]/sidebar-update:w-full",
@@ -120,7 +122,9 @@ function ForkUpdateCapsule({ state }: { readonly state: ActiveForkUpdateState })
           </span>
         </div>
         <PopoverPopup side="top" align="end" padding="compact" width="sm">
-          {bridge ? <ForkUpdateDetails state={state} bridge={bridge} /> : null}
+          {bridge ? (
+            <ForkUpdateDetails state={state} bridge={bridge} onLeave={() => setOpen(false)} />
+          ) : null}
         </PopoverPopup>
       </Popover>
     </SidebarMenuItem>
@@ -130,13 +134,16 @@ function ForkUpdateCapsule({ state }: { readonly state: ActiveForkUpdateState })
 function ForkUpdateDetails({
   state,
   bridge,
+  onLeave,
 }: {
   readonly state: ActiveForkUpdateState;
   readonly bridge: NonNullable<Window["forkUpdateBridge"]>;
+  readonly onLeave: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const [pending, setPending] = useState(false);
+  const fixConflicts = useForkConflictFix();
 
   const act = (action: () => Promise<unknown>) => {
     setPending(true);
@@ -233,9 +240,7 @@ function ForkUpdateDetails({
             ))}
           </ul>
           <div className="break-words text-muted-foreground">
-            <T>
-              Fix and commit in <Var>{state.repoPath}</Var>, then press Continue.
-            </T>
+            <T>The update continues by itself once the merge is committed.</T>
           </div>
           <div className="flex justify-end gap-1">
             <Button
@@ -246,11 +251,12 @@ function ForkUpdateDetails({
             >
               <T>Abort merge</T>
             </Button>
-            <Button size="xs" variant="outline" onClick={() => act(bridge.openRepo)}>
-              <T>Open repo</T>
-            </Button>
-            <Button size="xs" disabled={pending} onClick={() => act(bridge.start)}>
-              <T>Continue</T>
+            <Button
+              size="xs"
+              disabled={pending}
+              onClick={() => act(() => fixConflicts(state).then(onLeave))}
+            >
+              <T>Fix with agent</T>
             </Button>
           </div>
         </>

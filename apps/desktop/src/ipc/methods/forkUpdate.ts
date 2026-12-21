@@ -47,11 +47,6 @@ export const abortMerge = stateMethod(
   "abortMerge",
   (s) => s.abortMerge,
 );
-export const openRepo = voidMethod(
-  Channels.FORK_UPDATE_OPEN_REPO_CHANNEL,
-  "openRepo",
-  (s) => s.openRepo,
-);
 export const restart = voidMethod(
   Channels.FORK_UPDATE_RESTART_CHANNEL,
   "restart",
@@ -60,7 +55,7 @@ export const restart = voidMethod(
 
 export const installForkUpdateIpc = Effect.fn("desktop.ipc.forkUpdate.install")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
-  for (const method of [getState, check, start, abortMerge, openRepo, restart]) {
+  for (const method of [getState, check, start, abortMerge, restart]) {
     yield* ipc.handle(method);
   }
 });
