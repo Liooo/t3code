@@ -11,18 +11,23 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  useEffect,
+  useEffectEvent,
   useReducer,
   useRef,
   useState,
 } from "react";
 
+import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { registerCommands } from "~/shortcuts/dispatcher";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
+import { MODAL_SELECTOR } from "../recentThreads/RecentThreadSwitcher";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
@@ -38,6 +43,7 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { useSidebar } from "../ui/sidebar";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
@@ -126,6 +132,9 @@ export function SidebarProjectScopeMenu({
     scopedProjectGroups.length > 0
       ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
       : gt`Projects`;
+  const triggerLabel = filtered
+    ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+    : projectLabel;
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
     query: "",
@@ -137,6 +146,37 @@ export function SidebarProjectScopeMenu({
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
+
+  const { setOpen: setSidebarOpen } = useSidebar();
+  // Closing with the keyboard returns to where the shortcut was pressed, usually the composer.
+  const shortcutOriginRef = useRef<HTMLElement | null>(null);
+  const toggleFromShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!menuState.open && (isCommandPaletteOpen() || document.querySelector(MODAL_SELECTOR)))
+      return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return true;
+    if (menuState.open) {
+      combobox.clearHighlight();
+      dispatchMenu({ type: "open-changed", open: false });
+      shortcutOriginRef.current?.focus();
+      return true;
+    }
+    shortcutOriginRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A hidden sidebar is inert and has nowhere to show the menu.
+    setSidebarOpen(true);
+    suppressNextScopeChangeRef.current = false;
+    setPopupMounted(true);
+    dispatchMenu({ type: "open-changed", open: true });
+    return true;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the keyboard shortcut that opens this menu
+  useEffect(
+    () => registerCommands({ "sidebar.filterProjects": (event) => toggleFromShortcut(event) }),
+    [],
+  );
+  const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.filterProjects");
 
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
   // without allocating row maps or search sets.
@@ -236,6 +276,7 @@ export function SidebarProjectScopeMenu({
         if (eventDetails.isCanceled) return;
         if (open) {
           suppressNextScopeChangeRef.current = false;
+          shortcutOriginRef.current = null;
           setPopupMounted(true);
         }
         if (!open) combobox.clearHighlight();
@@ -271,11 +312,8 @@ export function SidebarProjectScopeMenu({
       <ComboboxTrigger
         render={
           <SidebarHeaderIconButton
-            label={
-              filtered
-                ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
-                : projectLabel
-            }
+            label={triggerLabel}
+            tooltip={shortcutLabel ? `${triggerLabel} (${shortcutLabel})` : triggerLabel}
           />
         }
       >
@@ -324,7 +362,7 @@ export function SidebarProjectScopeMenu({
         align="start"
         collisionAvoidance={{ side: "flip", align: "shift" }}
         className="w-[min(18rem,var(--available-width))] overflow-hidden"
-        finalFocus={(closeType) => closeType === "keyboard"}
+        finalFocus={(closeType) => closeType === "keyboard" && (shortcutOriginRef.current ?? true)}
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
