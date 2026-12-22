@@ -8,6 +8,7 @@ import {
   sidebarMarkerId,
   type SidebarListMarker,
 } from "../Sidebar.logic";
+import { SidebarScrollRail } from "./SidebarScrollRail";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -78,7 +79,7 @@ export function SidebarSectionPlaceholder(props: {
 }
 
 // Off while dragging: drop targeting reads the headers' rects in list flow, not where they stick.
-const STICKY_HEADER_CLASS_NAME = "sticky top-0 z-10 bg-sidebar";
+const STICKY_HEADER_CLASS_NAME = "sidebar-stuck-fade sticky top-0 z-10 bg-sidebar";
 
 export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
@@ -99,6 +100,7 @@ export function SidebarDragBoundary(props: {
         <div className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-sidebar-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{props.label}</span>
           <span className="font-normal tabular-nums">{props.header.count}</span>
+          {props.header.sticky ? <SidebarScrollRail section="active" /> : null}
         </div>
       </SortableSidebarMarker>
     );
@@ -166,7 +168,12 @@ export function SidebarSectionHeader(props: {
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={
+          <span className="font-normal tabular-nums">
+            {props.count}
+            {shelf === "settled" && props.sticky ? <SidebarScrollRail section="settled" /> : null}
+          </span>
+        }
       >
         {props.label}
       </CollapsibleSectionHeader>

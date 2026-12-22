@@ -205,6 +205,7 @@ import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
   sidebarFolderExpansionKeys,
+  SIDEBAR_WORKING_DOCK_ATTRIBUTE,
   buildBulkTitleRegenerationContextMenuItem,
   buildBulkUnpinContextMenuItem,
   deleteSelectedThreadEntries,
@@ -273,6 +274,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+import { SidebarWorkingDock, workingDockOverflow } from "./sidebar/SidebarWorkingDock";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -2362,7 +2364,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            labelHeight:
+              labelHeight * (activeSection === "pinned" ? 1 : 2) +
+              // The dock opens to its full height for the drag, above these rows.
+              (activeSection === "snoozed" || activeSection === "settled"
+                ? workingDockOverflow(list)
+                : 0),
             outside: false,
           }
         : null;
@@ -2403,7 +2410,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     dragCarriedRef.current = carried;
     const firstShelf = list?.querySelector(
-      '[data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
+      `[${SIDEBAR_WORKING_DOCK_ATTRIBUTE}], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]`,
     );
     const scale = labelHeight / SIDEBAR_DRAG_LABEL_HEIGHT;
     // Match the sorting strategy's measured card height and fallback when the list has only slim rows.
@@ -4194,12 +4201,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    // Working rows sit in the dock; every other row is a direct child of the list.
+                    const workingRows: ReactNode[] = [];
+                    let workingHeader: ReactNode = null;
+                    const placeWorkingDock = () => {
+                      if (workingHeader === null) return;
+                      items.push(
+                        <SidebarWorkingDock
+                          key="working-dock"
+                          header={workingHeader}
+                          docked={dragState === null || isContextDrag}
+                        >
+                          {workingRows}
+                        </SidebarWorkingDock>,
+                      );
+                      workingHeader = null;
+                    };
                     for (const item of sidebarListItems) {
+                      const rows =
+                        item.kind !== "marker" && item.section === "working" ? workingRows : items;
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
                         const pinTargets = groupPinTargets(outline);
-                        items.push(
+                        rows.push(
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
@@ -4283,7 +4308,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         if (!item.hidden)
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                          rows.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
@@ -4389,11 +4414,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "working-header":
-                          items.push(
+                          workingHeader = (
                             <SidebarSectionHeader
-                              key="working-shelf-header"
                               marker="working-header"
-                              className="mt-auto"
                               label={gt({ context: "sidebar section" })`Working`}
                               sticky={dragState === null}
                               count={workingThreads.length}
@@ -4401,10 +4424,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,
                               }}
-                            />,
+                            />
                           );
                           break;
                         case "snoozed-header":
+                          placeWorkingDock();
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
@@ -4421,6 +4445,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
+                          placeWorkingDock();
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"

@@ -634,6 +634,83 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     var(--app-scrollbar-width) 100%;
 }
 
+/* Rows dissolve into the sidebar only where a section continues past its edge. Browsers without
+   scroll-state queries show a hard edge. */
+@utility sidebar-stuck-fade {
+  container-type: scroll-state;
+
+  &::after,
+  &::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    height: 1.75rem;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  &::after {
+    top: 100%;
+    background: linear-gradient(to bottom, var(--sidebar), transparent);
+  }
+  &::before {
+    bottom: 100%;
+    background: linear-gradient(to top, var(--sidebar), transparent);
+  }
+  @container scroll-state(stuck: top) {
+    &::after {
+      opacity: 1;
+    }
+  }
+  @container scroll-state(stuck: bottom) {
+    &::before {
+      opacity: 1;
+    }
+  }
+}
+
+@utility sidebar-rail-beads {
+  background: radial-gradient(circle, currentColor 1.2px, transparent 1.7px) 0 0 / 100%
+    var(--rail-gap);
+}
+
+@utility sidebar-scroller-fade {
+  container-type: scroll-state;
+
+  /* Sticky and margin-cancelled (with the list's 1px gap), so they add no scroll height. */
+  &::before,
+  &::after {
+    content: "";
+    position: sticky;
+    z-index: 1;
+    flex-shrink: 0;
+    height: 1.75rem;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  &::before {
+    top: 0;
+    margin-bottom: calc(-1.75rem - 1px);
+    background: linear-gradient(to bottom, var(--sidebar), transparent);
+  }
+  &::after {
+    bottom: 0;
+    margin-top: calc(-1.75rem - 1px);
+    background: linear-gradient(to top, var(--sidebar), transparent);
+  }
+  @container scroll-state(scrollable: top) {
+    &::before {
+      opacity: 1;
+    }
+  }
+  @container scroll-state(scrollable: bottom) {
+    &::after {
+      opacity: 1;
+    }
+  }
+}
+
 /* Stage-channel art needs a mask and pseudo-element gradient, so keep the
    behavior composable without tying it to the global components layer. */
 @utility sidebar-stage-backdrop {

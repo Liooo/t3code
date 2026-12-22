@@ -489,11 +489,20 @@ export function resolveSidebarSweepKeys(
   return orderedKeys.slice(Math.min(origin, target), Math.max(origin, target) + 1).filter(canApply);
 }
 
+/** Marks the list item that holds the Working section and sticks to the sidebar's bottom edge. */
+export const SIDEBAR_WORKING_DOCK_ATTRIBUTE = "data-sidebar-working-dock";
+export const SIDEBAR_WORKING_ROWS_ATTRIBUTE = "data-sidebar-working-rows";
+
 export function sidebarThreadKeyAtY(list: HTMLElement, y: number): string | null {
   const viewport = list.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
   const visibleY = viewport ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1) : y;
+  // The dock covers Active rows, and its own overflow reaches past it.
+  const dock = list.querySelector(`[${SIDEBAR_WORKING_DOCK_ATTRIBUTE}]`);
+  const dockRect = dock?.getBoundingClientRect();
+  const inDock = dockRect !== undefined && visibleY >= dockRect.top && visibleY < dockRect.bottom;
   let key: string | null = null;
   for (const row of list.querySelectorAll<HTMLElement>("li[data-thread-item]")) {
+    if (dock?.contains(row) === !inDock) continue;
     if (key !== null && row.getBoundingClientRect().top > visibleY) break;
     key = row.dataset.threadItem ?? null;
   }

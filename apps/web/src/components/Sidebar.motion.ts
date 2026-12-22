@@ -1,3 +1,5 @@
+import { SIDEBAR_WORKING_DOCK_ATTRIBUTE } from "./Sidebar.logic";
+
 const motionTiming = { duration: 150, easing: "ease-out" };
 const rowTravel = (height: number) => Math.min(height, 40);
 // Fades clone removed rows and animate clones and entries; intervening layout reads force reflows.
@@ -21,6 +23,10 @@ function progress(animation: Animation) {
     ? 1
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
+
+// The docked Working section moves with the scroll position, not with the list.
+const isListRow = (node: Element): node is HTMLElement =>
+  node instanceof HTMLElement && !node.hasAttribute(SIDEBAR_WORKING_DOCK_ATTRIBUTE);
 
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
@@ -173,7 +179,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       trimReleasePadding();
       const next = new Map(
         Array.from(parent.children)
-          .filter((node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node))
+          .filter((node): node is HTMLElement => isListRow(node) && !exiting.has(node))
           .map((node) => [
             node,
             {
@@ -313,9 +319,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       released = {
         tops: new Map(
           Array.from(parent.children)
-            .filter(
-              (node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node),
-            )
+            .filter((node): node is HTMLElement => isListRow(node) && !exiting.has(node))
             .map((node) => [node, node.getBoundingClientRect().top - origin]),
         ),
         scrollTop: (scroller?.scrollTop ?? 0) - offset,
