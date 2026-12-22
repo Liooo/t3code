@@ -270,7 +270,10 @@ function runPipeline(tag: string, repo: string, logPath: string) {
   if (!appPath) {
     throw new StepError("build", `No .app found under ${outputDir}`);
   }
-  const identity = process.env.T3CODE_FORK_SIGN_IDENTITY;
+  // Ad hoc signatures change with every build, so the keychain asks for access again each time.
+  const identity =
+    process.env.T3CODE_FORK_SIGN_IDENTITY ||
+    runner.read(["config", "--get", "t3code.forkSignIdentity"]).out;
   if (identity && !ok("codesign", ["--force", "--deep", "--sign", identity, appPath])) {
     throw new StepError("build", "codesign failed");
   }
