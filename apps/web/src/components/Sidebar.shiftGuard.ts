@@ -1,4 +1,4 @@
-import { SIDEBAR_WORKING_DOCK_ATTRIBUTE } from "./Sidebar.logic";
+import { isSidebarListRow } from "./Sidebar.logic";
 
 // How long a row the list just moved ignores presses. A click that was already
 // on its way when the row slid under the pointer lands within this window.
@@ -27,10 +27,7 @@ function readTops(list: HTMLElement) {
   // Include list.offsetTop so hiding the empty state above the list keeps bottom-aligned rows invariant.
   const listTop = list.offsetTop;
   for (const child of list.children) {
-    // The docked Working section moves with the scroll position; no row in it slid by itself.
-    if (child instanceof HTMLElement && !child.hasAttribute(SIDEBAR_WORKING_DOCK_ATTRIBUTE)) {
-      tops.set(child, listTop + child.offsetTop);
-    }
+    if (isSidebarListRow(child)) tops.set(child, listTop + child.offsetTop);
   }
   return tops;
 }

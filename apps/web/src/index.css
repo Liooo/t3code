@@ -651,6 +651,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
   &::after {
     top: 100%;
+    /* No height at rest: below the last item it would add scroll range. */
+    height: 0;
+    transition:
+      opacity 150ms,
+      height 0s 150ms;
     background: linear-gradient(to bottom, var(--sidebar), transparent);
   }
   &::before {
@@ -659,6 +664,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
   @container scroll-state(stuck: top) {
     &::after {
+      height: 1.75rem;
+      transition: opacity 150ms;
       opacity: 1;
     }
   }
@@ -667,6 +674,32 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       opacity: 1;
     }
   }
+}
+
+/* The Settled heading also sticks to the bottom, so Working docks above it. */
+@utility sidebar-settled-docked {
+  --sidebar-settled-dock-height: calc(2.5rem + 1px);
+}
+
+@utility sidebar-settled-header {
+  /* Clears the scroll area's own edge fade. */
+  bottom: 0.5rem;
+
+  @container scroll-state(stuck: bottom) {
+    &::after {
+      height: 0.5rem;
+      background: var(--sidebar);
+      transition: none;
+      opacity: 1;
+    }
+  }
+}
+
+/* A revealed row stops above whatever is docked at the bottom. */
+@utility sidebar-row-scroll-margin {
+  scroll-margin-bottom: calc(
+    var(--sidebar-working-dock-height, 0px) + var(--sidebar-settled-dock-height, 0px)
+  );
 }
 
 @utility sidebar-rail-beads {

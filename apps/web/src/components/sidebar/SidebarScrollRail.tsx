@@ -23,10 +23,12 @@ function headingSource(rail: HTMLElement, section: RailSection): RailSource | nu
     list,
     readWindow() {
       const origin = list.getBoundingClientRect().top;
-      // Settled comes after the dock, so only Active can run behind it.
+      // Settled comes last, so only Active can run behind what is docked.
       const dock =
         section === "active"
-          ? list.querySelector(`:scope > [${SIDEBAR_WORKING_DOCK_ATTRIBUTE}]`)
+          ? list.querySelector(
+              `:scope > :is([${SIDEBAR_WORKING_DOCK_ATTRIBUTE}], [data-sidebar-section-header="settled"])`,
+            )
           : null;
       const viewportEnd = scroller.getBoundingClientRect().bottom;
       return {
@@ -58,7 +60,8 @@ function attachRail(rail: HTMLElement, section: RailSection) {
   // Runs on every scroll event, so it reads only the edges and reuses the measured rows.
   const paint = () => {
     const layout = layoutSidebarScrollRail(rows, readWindow());
-    rail.style.opacity = layout ? "1" : "0";
+    // Out of layout rather than transparent, or it adds scroll range below a short list.
+    rail.hidden = !layout;
     if (!layout) return;
     rail.style.setProperty("--rail-top", `${layout.top}px`);
     rail.style.setProperty("--rail-gap", `${layout.gap}px`);
@@ -100,10 +103,11 @@ export function SidebarScrollRail({ section }: { section: RailSection }) {
   return (
     <span
       aria-hidden
+      hidden
       ref={attach[section]}
       data-sidebar-scroll-rail={section}
       className={cn(
-        "pointer-events-none absolute -right-[5px] z-10 w-[3px] opacity-0 transition-opacity duration-150",
+        "pointer-events-none absolute -right-[5px] z-10 w-[3px]",
         section === "working" ? "top-0 text-info-foreground" : "top-full",
       )}
     >

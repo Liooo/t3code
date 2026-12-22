@@ -159,6 +159,7 @@ export function SidebarSectionHeader(props: {
       className={cn(
         "relative px-0.5 h-8",
         props.sticky && STICKY_HEADER_CLASS_NAME,
+        props.sticky && shelf === "settled" && "sidebar-settled-header",
         props.className,
       )}
     >

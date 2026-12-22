@@ -52,7 +52,7 @@ Enabled by default (**Settings → General → Working section**, per device). U
 
 On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
 
-On web and desktop, **Working** stays at the bottom of the sidebar while you scroll through **Active**, and takes its place in the list once you reach the end. When it is open, drag its top edge to change how much of it shows, or double-click the edge to reset it.
+On web and desktop, **Working** and the **Settled** heading stay at the bottom of the sidebar while you scroll through **Active**, and take their place in the list once you reach the end. To go straight to **Settled**, click its heading, or scroll down with the pointer over **Working**. When it is open, drag its top edge to change how much of it shows, or double-click the edge to reset it.
 
 When **Active**, **Working**, or **Settled** has more threads than fit, dots at its right edge stand for the threads, and a bar shows how far you have scrolled. No dots above the bar means you are at the top.
 

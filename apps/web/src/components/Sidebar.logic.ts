@@ -493,6 +493,15 @@ export function resolveSidebarSweepKeys(
 export const SIDEBAR_WORKING_DOCK_ATTRIBUTE = "data-sidebar-working-dock";
 export const SIDEBAR_WORKING_ROWS_ATTRIBUTE = "data-sidebar-working-rows";
 
+/**
+ * Whether a child of the sidebar list only moves when the list changes. The docked Working section
+ * and the section headings also move with the scroll position.
+ */
+export const isSidebarListRow = (node: Element): node is HTMLElement =>
+  node instanceof HTMLElement &&
+  !node.hasAttribute(SIDEBAR_WORKING_DOCK_ATTRIBUTE) &&
+  !node.hasAttribute("data-sidebar-section-header");
+
 export function sidebarThreadKeyAtY(list: HTMLElement, y: number): string | null {
   const viewport = list.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
   const visibleY = viewport ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1) : y;

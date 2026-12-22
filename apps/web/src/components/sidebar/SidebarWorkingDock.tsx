@@ -59,7 +59,14 @@ export function SidebarWorkingDock({
     min: MIN_HEIGHT,
     max: Math.max(MIN_HEIGHT, Math.min(rows.scrollHeight, window.innerHeight * 0.6)),
   });
-  const resize = useResizeDrag<HTMLDivElement>(() => {
+  const {
+    ref: resizeRef,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    onLostPointerCapture,
+  } = useResizeDrag<HTMLDivElement>(() => {
     const rows = rowsRef.current;
     if (!rows) return null;
     const previous = rows.style.maxHeight;
@@ -96,12 +103,13 @@ export function SidebarWorkingDock({
       ref={publishDockHeight}
       className={cn(
         "relative mt-auto list-none",
-        docked && "sidebar-stuck-fade sticky bottom-0 z-10 bg-sidebar",
+        docked &&
+          "sidebar-stuck-fade sticky bottom-(--sidebar-settled-dock-height,0px) z-11 bg-sidebar",
       )}
     >
       {docked && hasRows ? (
         <div
-          ref={resize.ref}
+          ref={resizeRef}
           role="separator"
           aria-orientation="horizontal"
           aria-label={gt`Resize Working section`}
@@ -109,11 +117,11 @@ export function SidebarWorkingDock({
           aria-valuemin={MIN_HEIGHT}
           tabIndex={0}
           className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize touch-none outline-none after:absolute after:inset-x-1 after:top-1/2 after:h-px after:bg-sidebar-border hover:after:h-0.5 hover:after:bg-ring focus-visible:after:h-0.5 focus-visible:after:bg-ring"
-          onPointerDown={resize.onPointerDown}
-          onPointerMove={resize.onPointerMove}
-          onPointerUp={resize.onPointerUp}
-          onPointerCancel={resize.onPointerCancel}
-          onLostPointerCapture={resize.onLostPointerCapture}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onLostPointerCapture}
           onDoubleClick={() => setHeight(DEFAULT_HEIGHT)}
           onKeyDown={resizeWithKeys}
         />
@@ -134,6 +142,7 @@ export function SidebarWorkingDock({
                 {
                   // Rows in here are not behind the dock.
                   [DOCK_HEIGHT_VARIABLE]: "0px",
+                  "--sidebar-settled-dock-height": "0px",
                   maxHeight: docked ? `min(${height}px, 60vh)` : undefined,
                 } as CSSProperties
               }

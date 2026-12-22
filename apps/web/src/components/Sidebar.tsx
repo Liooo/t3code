@@ -274,6 +274,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+import { advanceToSettled, attachSidebarAdvance } from "./sidebar/sidebarAdvance";
 import { SidebarWorkingDock, workingDockOverflow } from "./sidebar/SidebarWorkingDock";
 import {
   composerDraftHasUserContent,
@@ -2041,8 +2042,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attachTreeRef = (node: HTMLUListElement) => {
     const detachMotion = attachListMotionRef(node);
     const detachTree = attachSidebarTree(node);
+    const detachAdvance = attachSidebarAdvance(node);
     return () => {
       detachTree?.();
+      detachAdvance?.();
       detachMotion();
     };
   };
@@ -4034,6 +4037,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   className={cn(
                     "relative flex flex-col gap-px",
                     sidebarListItems.length > 0 && "flex-1",
+                    dragState === null &&
+                      sidebarListItems.some(
+                        (item) => item.kind === "marker" && item.marker === "settled-header",
+                      ) &&
+                      "sidebar-settled-docked",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
@@ -4460,7 +4468,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
-                                onToggle: toggleSettledShelf,
+                                onToggle: () => {
+                                  // Its rows are out of view while the heading is docked, so a press shows them.
+                                  if (!settledShelfExpanded) {
+                                    flushSync(toggleSettledShelf);
+                                    advanceToSettled(threadListRef.current);
+                                    return;
+                                  }
+                                  if (!advanceToSettled(threadListRef.current)) {
+                                    toggleSettledShelf();
+                                  }
+                                },
                               }}
                             />,
                           );
