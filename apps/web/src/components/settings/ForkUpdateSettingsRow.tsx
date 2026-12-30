@@ -1,8 +1,8 @@
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { T, useGT, useMessages } from "gt-react";
 
 import { isElectron } from "../../env";
 import { useForkUpdateState } from "../../state/forkUpdate";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
 
@@ -24,7 +24,7 @@ export function ForkUpdateSettingsRow() {
       case "Idle":
         if (state.checkError) return gt`Could not check upstream: ${{ error: state.checkError }}`;
         if (!state.checkedAt) return gt`Compares this build with the latest upstream release.`;
-        return gt`Up to date. Checked ${{ when: formatRelativeTimeLabel(state.checkedAt, undefined, messages) }}.`;
+        return gt`Up to date. Checked ${{ when: formatRelativeTimeLabel(state.checkedAt, messages) }}.`;
       case "Available":
         return gt`Upstream ${{ tag: state.tag }} is available.`;
       case "Running":
